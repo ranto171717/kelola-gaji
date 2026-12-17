@@ -1241,7 +1241,27 @@
     }
   }
 
+  /* ============ AUTO-PULL ============ */
+  let fbPullInFlight = false;
+
+  function canAutoPull(){
+    if(!modal.el.hidden) return false;
+    if(!editModalRef.el.hidden) return false;
+    if(!bulkModalRef.el.hidden) return false;
+    if(!moreModalRef.el.hidden) return false;
+    if(!snapshotModalRef.el.hidden) return false;
+    const ae = document.activeElement;
+    if(ae){
+      if(ae.closest && ae.closest('form.add')) return false;
+      if(ae.classList && ae.classList.contains('cat-name')) return false;
+    }
+    return true;
+  }
+
   async function fbAutoPull(){
+    if(fbPullInFlight) return;
+    if(!canAutoPull()) return;
+    fbPullInFlight = true;
     try {
       const url = await fbEndpoint();
       const text = await httpRequest('GET', url);
@@ -1266,6 +1286,7 @@
       try { await httpRequest('PUT', url, JSON.stringify(store)); } catch(e){}
       showToast('Data diperbarui dari cloud', { duration: 2500 });
     } catch(e){ /* silent */ }
+    finally { fbPullInFlight = false; }
   }
 
   let fbAutoTimer = null;
@@ -1846,6 +1867,19 @@
   autoSnapshot();
   isInitialLoad = false;
   setTimeout(function(){ fbAutoPull(); }, 1200);
+
+  /* ============ AUTO-PULL TAMBAHAN ============ */
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible'){
+      fbAutoPull();
+    }
+  });
+  window.addEventListener('focus', function(){
+    fbAutoPull();
+  });
+  setInterval(function(){
+    if(document.visibilityState === 'visible') fbAutoPull();
+  }, 30000);
 
 })();
 </script>
