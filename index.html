@@ -643,6 +643,20 @@
       try { return atob(str); } catch(e2){ return ''; }
     }
   }
+  function normalizeJson(obj){
+    if(obj === null || typeof obj !== 'object') return obj;
+    if(Array.isArray(obj)){
+      const mapped = obj.map(normalizeJson);
+      mapped.sort(function(a, b){
+        const sa = JSON.stringify(a), sb = JSON.stringify(b);
+        return sa < sb ? -1 : sa > sb ? 1 : 0;
+      });
+      return mapped;
+    }
+    const out = {};
+    Object.keys(obj).sort().forEach(function(k){ out[k] = normalizeJson(obj[k]); });
+    return out;
+  }
 
   function activeItems(cat){
     if(!cat || !cat.items) return [];
@@ -670,6 +684,7 @@
       if(k === '__current') return;
       const m = store[k];
       if(!m || !m.cats) return;
+      if(m.salaryUpdatedAt === undefined){ m.salaryUpdatedAt = 0; changed = true; }
       m.cats.forEach(function(c){
         if(c.updatedAt === undefined){ c.updatedAt = 0; changed = true; }
         if(!c.items) return;
@@ -691,6 +706,7 @@
     if(!store[m]){
       store[m] = {
         salary: 0,
+        salaryUpdatedAt: 0,
         cats: PERCENTS.map(function(p,i){
           return { name: DEFAULT_NAMES[i], pct: p, items: [], updatedAt: 0 };
         })
@@ -725,7 +741,17 @@
         return;
       }
       const lm = merged[k];
-      if(!lm.salary && cm.salary) lm.salary = cm.salary;
+      /* === PATCH 4: merge salary berbasis salaryUpdatedAt === */
+      const lsAt = lm.salaryUpdatedAt || 0;
+      const csAt = cm.salaryUpdatedAt || 0;
+      if(csAt > lsAt){
+        lm.salary = cm.salary;
+        lm.salaryUpdatedAt = csAt;
+      } else if(lsAt === 0 && !lm.salary && cm.salary){
+        lm.salary = cm.salary;
+        if(cm.salaryUpdatedAt) lm.salaryUpdatedAt = cm.salaryUpdatedAt;
+      }
+      /* === END PATCH 4 === */
       cm.cats.forEach(function(cc, i){
         if(!lm.cats[i]){
           lm.cats[i] = JSON.parse(JSON.stringify(cc));
@@ -1206,10 +1232,30 @@
     });
   }
 
+  /* === PATCH: fbPush pakai GET → merge → PUT === */
   async function fbPush(silent){
     try {
       const url = await fbEndpoint();
-      await httpRequest('PUT', url, JSON.stringify(store));
+      let cloudData = null;
+      try {
+        const t = await httpRequest('GET', url);
+        if(t && t !== 'null'){
+          try { cloudData = JSON.parse(t); } catch(e){ cloudData = null; }
+        }
+      } catch(e){ /* GET gagal, lanjut blind PUT */ }
+      const merged = cloudData ? mergeStores(store, cloudData) : store;
+      await httpRequest('PUT', url, JSON.stringify(merged));
+      const before = JSON.stringify(store);
+      const after = JSON.stringify(merged);
+      if(before !== after){
+        store = merged;
+        currentMonth = (store.__current && /^\d{4}-\d{2}$/.test(store.__current))
+          ? store.__current : currentMonth;
+        migrateData();
+        getMonthData(currentMonth);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch(e){}
+        if(canAutoPull()) render();
+      }
       if(!silent) showToast('Tersinkron ke cloud');
       return true;
     } catch(e){
@@ -1258,6 +1304,7 @@
     return true;
   }
 
+  /* === PATCH: PUT hanya jika cloud berbeda dari merged === */
   async function fbAutoPull(){
     if(fbPullInFlight) return;
     if(!canAutoPull()) return;
@@ -1274,6 +1321,14 @@
       const before = JSON.stringify(store);
       const merged = mergeStores(store, cloudData);
       const after = JSON.stringify(merged);
+      // PUT merged hanya jika cloud belum sama dengan hasil merge
+      try {
+        const cloudNorm = JSON.stringify(normalizeJson(cloudData));
+        const mergedNorm = JSON.stringify(normalizeJson(merged));
+        if(cloudNorm !== mergedNorm){
+          await httpRequest('PUT', url, JSON.stringify(merged));
+        }
+      } catch(e){}
       if(before === after) return;
       store = merged;
       currentMonth = (store.__current && /^\d{4}-\d{2}$/.test(store.__current))
@@ -1283,7 +1338,6 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch(e){}
       render();
       autoSnapshot();
-      try { await httpRequest('PUT', url, JSON.stringify(store)); } catch(e){}
       showToast('Data diperbarui dari cloud', { duration: 2500 });
     } catch(e){ /* silent */ }
     finally { fbPullInFlight = false; }
@@ -1463,10 +1517,12 @@
   }
 
   let salaryTimer;
+  /* === PATCH 3: catat salaryUpdatedAt saat gaji diubah === */
   el.salary.addEventListener('input', function(){
     const kVal = parseK(this.value);
     const d = getMonthData(currentMonth);
     d.salary = Math.round(kVal * K_MULT);
+    d.salaryUpdatedAt = Date.now();
     el.salaryPrev.innerHTML = d.salary ? '= <b>' + fmtFull(d.salary) + '</b>' : '';
     clearTimeout(salaryTimer);
     salaryTimer = setTimeout(function(){ save(); render(); }, 280);
@@ -1868,7 +1924,6 @@
   isInitialLoad = false;
   setTimeout(function(){ fbAutoPull(); }, 1200);
 
-  /* ============ AUTO-PULL TAMBAHAN ============ */
   document.addEventListener('visibilitychange', function(){
     if(document.visibilityState === 'visible'){
       fbAutoPull();
