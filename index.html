@@ -562,7 +562,6 @@
     historyBars: document.getElementById('historyBars')
   };
 
-  /* ============ FORMAT/PARSE ============ */
   function parseK(str){
     if(str === '' || str === null || str === undefined) return 0;
     let s = String(str).trim().replace(/\s/g,'');
@@ -635,14 +634,21 @@
   function genId(){
     return 'i_' + Math.random().toString(36).slice(2,10) + Date.now().toString(36);
   }
+  function b64DecodeUnicode(str){
+    try {
+      return decodeURIComponent(Array.prototype.map.call(atob(str), function(c){
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join(''));
+    } catch(e){
+      try { return atob(str); } catch(e2){ return ''; }
+    }
+  }
 
-  /* ============ ACTIVE ITEMS (exclude soft-deleted) ============ */
   function activeItems(cat){
     if(!cat || !cat.items) return [];
     return cat.items.filter(function(it){ return !it.deleted; });
   }
 
-  /* ============ STORAGE ============ */
   function loadStore(){
     try { store = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch(e){ store = {}; }
     const today = new Date();
@@ -693,7 +699,6 @@
     return store[m];
   }
 
-  /* ============ AUTO SNAPSHOT (daily, keep 7 days) ============ */
   function autoSnapshot(){
     try {
       const hasData = Object.keys(store).some(function(k){ return /^\d{4}-\d{2}$/.test(k); });
@@ -707,14 +712,9 @@
     } catch(e){}
   }
 
-  /* ============ MERGE (conflict-free sync) ============ */
   function mergeStores(local, cloud){
     const merged = JSON.parse(JSON.stringify(local || {}));
-    if(cloud && cloud.__current && !merged.__current){
-      merged.__current = cloud.__current;
-    } else if(cloud && cloud.__current && merged.__current){
-      // Keep whichever is set; user's current month stays
-    }
+    if(cloud && cloud.__current && !merged.__current) merged.__current = cloud.__current;
     Object.keys(cloud || {}).forEach(function(k){
       if(k === '__current') return;
       if(!/^\d{4}-\d{2}$/.test(k)) return;
@@ -731,13 +731,11 @@
           lm.cats[i] = JSON.parse(JSON.stringify(cc));
           return;
         }
-        // Category metadata: take newer
         if((cc.updatedAt || 0) > (lm.cats[i].updatedAt || 0)){
           lm.cats[i].name = cc.name;
           lm.cats[i].pct = cc.pct;
           lm.cats[i].updatedAt = cc.updatedAt;
         }
-        // Items: merge by id, take newer updatedAt
         const map = {};
         (lm.cats[i].items || []).forEach(function(it){ map[it.id] = it; });
         (cc.items || []).forEach(function(cit){
@@ -752,7 +750,6 @@
     return merged;
   }
 
-  /* ============ THEME ============ */
   function getStoredTheme(){
     try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch(e){ return 'auto'; }
   }
@@ -773,7 +770,6 @@
     applyTheme();
   }
 
-  /* ============ TOAST ============ */
   let toastTimer = null;
   function showToast(msg, opts){
     opts = opts || {};
@@ -805,7 +801,6 @@
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   }
 
-  /* ============ SAVE FILE ============ */
   async function saveFile(content, filename, mimeType){
     if(window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function'){
       try {
@@ -842,7 +837,6 @@
     return false;
   }
 
-  /* ============ EXPORT MODAL ============ */
   const modal = {
     el:       document.getElementById('exportModal'),
     text:     document.getElementById('modalText'),
@@ -902,7 +896,6 @@
     }
   });
 
-  /* ============ EDIT MODAL ============ */
   const editModalRef = {
     el:     document.getElementById('editModal'),
     form:   document.getElementById('editForm'),
@@ -953,7 +946,6 @@
     showToast('Item diperbarui');
   });
 
-  /* ============ BULK MODAL ============ */
   const bulkModalRef = {
     el:      document.getElementById('bulkModal'),
     catSel:  document.getElementById('bulkCat'),
@@ -1008,7 +1000,6 @@
     showToast(parsed.length + ' item ditambahkan');
   });
 
-  /* ============ MORE MODAL ============ */
   const moreModalRef = {
     el: document.getElementById('moreModal'),
     close: function(){ this.el.hidden = true; }
@@ -1020,7 +1011,6 @@
     if(e.target === moreModalRef.el) moreModalRef.close();
   });
 
-  /* ============ SNAPSHOT MODAL ============ */
   const snapshotModalRef = {
     el: document.getElementById('snapshotModal'),
     list: document.getElementById('snapshotList'),
@@ -1121,31 +1111,52 @@
   }
 
   /* ============================================================
-     FIREBASE SYNC (merge-based, root path)
+     FIREBASE SYNC
      ============================================================ */
+
   function httpRequest(method, url, body){
     return new Promise(function(resolve, reject){
       if(window.AndroidBridge && typeof window.AndroidBridge.httpGet === 'function'){
         const cbId = 'fb_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
+
+        function handleResult(res){
+          if(typeof res !== 'string'){ reject(new Error('Empty response')); return; }
+          const idx = res.indexOf('|');
+          if(idx < 0){ reject(new Error(res)); return; }
+          const status = parseInt(res.substring(0, idx), 10);
+          const b64 = res.substring(idx + 1);
+          const text = b64 ? b64DecodeUnicode(b64) : '';
+          if(status >= 200 && status < 300) resolve(text);
+          else reject(new Error('HTTP ' + status + ': ' + text));
+        }
+
         if(method === 'GET'){
-          window.__fbGet = function(id, b64){
+          window.__fbGet = function(id, res){
             if(id !== cbId) return;
             delete window.__fbGet;
-            try { resolve(b64 ? atob(b64) : ''); }
-            catch(e){ reject(e); }
+            handleResult(res);
           };
           window.AndroidBridge.httpGet(url, cbId);
+
+        } else if(method === 'POST' && typeof window.AndroidBridge.httpPost === 'function'){
+          window.__fbPost = function(id, res){
+            if(id !== cbId) return;
+            delete window.__fbPost;
+            handleResult(res);
+          };
+          window.AndroidBridge.httpPost(url, body || '', cbId);
+
         } else {
-          window.__fbPut = function(id, msg){
+          window.__fbPut = function(id, res){
             if(id !== cbId) return;
             delete window.__fbPut;
-            if(msg === 'OK') resolve('OK');
-            else reject(new Error(msg));
+            handleResult(res);
           };
           window.AndroidBridge.httpPut(url, body || '', cbId);
         }
         return;
       }
+
       fetch(url, {
         method: method,
         headers: {'Content-Type': 'application/json'},
@@ -1153,7 +1164,7 @@
       }).then(function(r){
         return r.text().then(function(t){
           if(r.ok) resolve(t);
-          else reject(new Error('HTTP ' + r.status));
+          else reject(new Error('HTTP ' + r.status + ': ' + t));
         });
       }).catch(reject);
     });
@@ -1163,54 +1174,28 @@
     return new Promise(function(resolve, reject){
       let saved = null;
       try { saved = JSON.parse(localStorage.getItem(FB_AUTH_KEY) || 'null'); } catch(e){}
+
       if(saved && saved.expiresAt > Date.now() + 60000 && saved.idToken){
         resolve(saved.idToken);
         return;
       }
-      if(saved && saved.refreshToken){
-        httpRequest('POST',
-          'https://securetoken.googleapis.com/v1/token?key=' + FB_CFG.apiKey,
-          'grant_type=refresh_token&refresh_token=' + encodeURIComponent(saved.refreshToken)
-        ).then(function(resp){
-          try {
-            const d = JSON.parse(resp);
-            if(d.id_token){
-              const auth = {
-                idToken: d.id_token,
-                refreshToken: d.refresh_token || saved.refreshToken,
-                expiresAt: Date.now() + parseInt(d.expires_in || '3600') * 1000
-              };
-              try { localStorage.setItem(FB_AUTH_KEY, JSON.stringify(auth)); } catch(e){}
-              resolve(auth.idToken);
-              return;
-            }
-          } catch(e){}
-          signUpAnon().then(resolve, reject);
-        }).catch(function(){ signUpAnon().then(resolve, reject); });
-        return;
-      }
-      signUpAnon().then(resolve, reject);
 
-      function signUpAnon(){
-        return new Promise(function(resolve2, reject2){
-          httpRequest('POST',
-            'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB_CFG.apiKey,
-            JSON.stringify({ returnSecureToken: true })
-          ).then(function(resp){
-            try {
-              const d = JSON.parse(resp);
-              if(!d.idToken) throw new Error('No idToken');
-              const auth = {
-                idToken: d.idToken,
-                refreshToken: d.refreshToken,
-                expiresAt: Date.now() + parseInt(d.expiresIn || '3600') * 1000
-              };
-              try { localStorage.setItem(FB_AUTH_KEY, JSON.stringify(auth)); } catch(e){}
-              resolve2(auth.idToken);
-            } catch(e){ reject2(e); }
-          }).catch(reject2);
-        });
-      }
+      httpRequest('POST',
+        'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB_CFG.apiKey,
+        JSON.stringify({ returnSecureToken: true })
+      ).then(function(resp){
+        try {
+          const d = JSON.parse(resp);
+          if(!d.idToken) throw new Error(d.error && d.error.message ? d.error.message : 'No idToken');
+          const auth = {
+            idToken: d.idToken,
+            refreshToken: d.refreshToken,
+            expiresAt: Date.now() + parseInt(d.expiresIn || '3600') * 1000
+          };
+          try { localStorage.setItem(FB_AUTH_KEY, JSON.stringify(auth)); } catch(e){}
+          resolve(auth.idToken);
+        } catch(e){ reject(e); }
+      }).catch(reject);
     });
   }
 
@@ -1252,7 +1237,7 @@
       showToast('Data diambil dan digabung dari cloud');
       try { await httpRequest('PUT', url, JSON.stringify(store)); } catch(e){}
     } catch(e){
-      showToast('Ambil gagal: ' + e.message, { duration: 5000 });
+      showToast('Ambil gagal: ' + e.message, { duration: 6000 });
     }
   }
 
@@ -1278,6 +1263,7 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch(e){}
       render();
       autoSnapshot();
+      try { await httpRequest('PUT', url, JSON.stringify(store)); } catch(e){}
       showToast('Data diperbarui dari cloud', { duration: 2500 });
     } catch(e){ /* silent */ }
   }
@@ -1301,7 +1287,6 @@
     snapshotModalRef.open();
   });
 
-  /* ============ RENDER ============ */
   function render(){
     const d = getMonthData(currentMonth);
     const salary = d.salary || 0;
@@ -1456,7 +1441,6 @@
     }).join('');
   }
 
-  /* ============ EVENTS ============ */
   let salaryTimer;
   el.salary.addEventListener('input', function(){
     const kVal = parseK(this.value);
@@ -1602,14 +1586,12 @@
     showToast('Persentase diperbarui');
   }
 
-  /* ============ SOFT DELETE ============ */
   function deleteItem(ci, ii){
     const cat = getMonthData(currentMonth).cats[ci];
     if(!cat) return;
     const item = cat.items[ii];
     if(!item) return;
     const itemId = item.id;
-    const itemDesc = item.desc;
     item.deleted = true;
     item.updatedAt = Date.now();
     save(); render();
@@ -1673,7 +1655,6 @@
     showToast('Pengeluaran bulan ini direset');
   });
 
-  /* ============ EXPORT CSV ============ */
   el.export.addEventListener('click', function(){
     const d = getMonthData(currentMonth);
     const salary = d.salary || 0;
@@ -1699,7 +1680,6 @@
     saveFile('\uFEFF' + csv, 'gaji-' + currentMonth + '-' + nowStamp() + '.csv', 'text/csv;charset=utf-8;');
   });
 
-  /* ============ EXPORT PDF ============ */
   function buildReportHtml(){
     const d = getMonthData(currentMonth);
     const salary = d.salary || 0;
@@ -1801,7 +1781,6 @@
 
   el.exportPdf.addEventListener('click', exportPDF);
 
-  /* ============ BACKUP JSON ============ */
   el.backup.addEventListener('click', function(){
     const data = JSON.stringify(store, null, 2);
     saveFile(data, 'backup-gaji-' + nowStamp() + '.json', 'application/json');
@@ -1861,7 +1840,6 @@
   if(mq.addEventListener) mq.addEventListener('change', onThemeChange);
   else if(mq.addListener) mq.addListener(onThemeChange);
 
-  /* ============ INIT ============ */
   loadStore();
   applyTheme();
   render();
