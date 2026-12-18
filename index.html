@@ -24,7 +24,6 @@
     --modal-overlay:rgba(15,23,42,.55);
     --danger:#dc2626; --danger-bg:#fef2f2; --success:#059669;
     --primary:#6366f1; --primary-grad:linear-gradient(135deg,#6366f1,#8b5cf6);
-    --sticky-bg:rgba(241,245,249,0.78);
   }
   body[data-theme="dark"]{
     --bg-grad-1:#1e1b4b; --bg-grad-2:#3b0f4e; --bg-base:#0b1020;
@@ -38,7 +37,6 @@
     --shadow-lg:0 20px 60px rgba(0,0,0,.55);
     --toast-bg:#e2e8f0; --toast-text:#0f172a; --toast-btn-bg:rgba(15,23,42,.12);
     --modal-overlay:rgba(0,0,0,.7); --danger-bg:#3d1414;
-    --sticky-bg:rgba(11,16,32,0.78);
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{-webkit-text-size-adjust:100%}
@@ -106,34 +104,26 @@
   .donut-label b{display:block;font-size:1.05rem;font-weight:800;color:var(--text)}
   .donut-label span{font-size:.58rem;color:var(--text-4);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 
-  /* ===== STICKY BAR: stats + toolbar (FIXED: no backdrop-filter on sticky element) ===== */
+  /* ===== STICKY BAR: stats + toolbar ===== */
   .sticky-bar{
     position:sticky;
-    top:calc(8px + env(safe-area-inset-top, 0px));
+    top:calc(8px + env(safe-area-inset-top));
     z-index:50;
     display:flex;
     flex-direction:column;
     gap:10px;
     padding:8px;
+    margin:-8px;
     border-radius:14px;
-    background:transparent;
-    box-shadow:0 4px 16px rgba(15,23,42,.10);
-    isolation:isolate;
-  }
-  .sticky-bar::before{
-    content:'';
-    position:absolute;
-    inset:0;
-    z-index:-1;
-    border-radius:14px;
-    background:var(--sticky-bg);
-    -webkit-backdrop-filter:blur(14px) saturate(1.4);
-    backdrop-filter:blur(14px) saturate(1.4);
-    pointer-events:none;
+    background:var(--bg-base);
+    background:color-mix(in srgb,var(--bg-base) 88%,transparent);
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+    box-shadow:0 4px 16px rgba(15,23,42,.08);
     transition:background .3s ease;
   }
 
-  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative;z-index:1}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   .stat{padding:13px 12px;border-radius:14px;background:var(--card);border:1px solid var(--border);
     box-shadow:var(--shadow-sm);min-width:0}
   .stat span{display:block;font-size:.66rem;font-weight:700;text-transform:uppercase;
@@ -142,7 +132,7 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stat.g b{color:var(--success)}
   .stat.r b{color:var(--danger)}
-  .toolbar{display:flex;gap:8px;align-items:center;position:relative;z-index:1}
+  .toolbar{display:flex;gap:8px;align-items:center}
   .search-wrap{flex:1;min-width:0;position:relative}
   .search-wrap input{
     width:100%;border:1px solid var(--border-2);background:var(--card);border-radius:11px;
@@ -618,7 +608,7 @@
     return rounded.toLocaleString('id-ID', {maximumFractionDigits: 2});
   }
 
-  /* ===== LIVE FORMAT ===== */
+  /* ===== LIVE FORMAT: hapus titik otomatis saat digit dihapus ===== */
   function formatKLive(raw){
     if(raw === '' || raw === null || raw === undefined) return '';
     let s = String(raw).replace(/\s/g,'');
