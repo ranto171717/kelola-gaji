@@ -24,6 +24,7 @@
     --modal-overlay:rgba(15,23,42,.55);
     --danger:#dc2626; --danger-bg:#fef2f2; --success:#059669;
     --primary:#6366f1; --primary-grad:linear-gradient(135deg,#6366f1,#8b5cf6);
+    --sticky-bg:rgba(241,245,249,0.78);
   }
   body[data-theme="dark"]{
     --bg-grad-1:#1e1b4b; --bg-grad-2:#3b0f4e; --bg-base:#0b1020;
@@ -37,6 +38,7 @@
     --shadow-lg:0 20px 60px rgba(0,0,0,.55);
     --toast-bg:#e2e8f0; --toast-text:#0f172a; --toast-btn-bg:rgba(15,23,42,.12);
     --modal-overlay:rgba(0,0,0,.7); --danger-bg:#3d1414;
+    --sticky-bg:rgba(11,16,32,0.78);
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{-webkit-text-size-adjust:100%}
@@ -103,7 +105,35 @@
   .donut-label{position:absolute;text-align:center;z-index:2;line-height:1.15}
   .donut-label b{display:block;font-size:1.05rem;font-weight:800;color:var(--text)}
   .donut-label span{font-size:.58rem;color:var(--text-4);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
-  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+
+  /* ===== STICKY BAR: stats + toolbar (FIXED: no backdrop-filter on sticky element) ===== */
+  .sticky-bar{
+    position:sticky;
+    top:calc(8px + env(safe-area-inset-top, 0px));
+    z-index:50;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    padding:8px;
+    border-radius:14px;
+    background:transparent;
+    box-shadow:0 4px 16px rgba(15,23,42,.10);
+    isolation:isolate;
+  }
+  .sticky-bar::before{
+    content:'';
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    border-radius:14px;
+    background:var(--sticky-bg);
+    -webkit-backdrop-filter:blur(14px) saturate(1.4);
+    backdrop-filter:blur(14px) saturate(1.4);
+    pointer-events:none;
+    transition:background .3s ease;
+  }
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative;z-index:1}
   .stat{padding:13px 12px;border-radius:14px;background:var(--card);border:1px solid var(--border);
     box-shadow:var(--shadow-sm);min-width:0}
   .stat span{display:block;font-size:.66rem;font-weight:700;text-transform:uppercase;
@@ -112,7 +142,7 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stat.g b{color:var(--success)}
   .stat.r b{color:var(--danger)}
-  .toolbar{display:flex;gap:8px;align-items:center}
+  .toolbar{display:flex;gap:8px;align-items:center;position:relative;z-index:1}
   .search-wrap{flex:1;min-width:0;position:relative}
   .search-wrap input{
     width:100%;border:1px solid var(--border-2);background:var(--card);border-radius:11px;
@@ -340,22 +370,24 @@
     </div>
   </section>
 
-  <section class="stats">
-    <div class="stat"><span>Alokasi</span><b id="statAlloc">Rp 0</b></div>
-    <div class="stat r"><span>Terpakai</span><b id="statUsed">Rp 0</b></div>
-    <div class="stat g"><span>Sisa</span><b id="statLeft">Rp 0</b></div>
-  </section>
+  <div class="sticky-bar">
+    <section class="stats">
+      <div class="stat"><span>Alokasi</span><b id="statAlloc">Rp 0</b></div>
+      <div class="stat r"><span>Terpakai</span><b id="statUsed">Rp 0</b></div>
+      <div class="stat g"><span>Sisa</span><b id="statLeft">Rp 0</b></div>
+    </section>
 
-  <section class="toolbar">
-    <div class="search-wrap">
-      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input type="search" id="search" placeholder="Cari pengeluaran..." autocomplete="off">
-    </div>
-    <button class="btn" id="bulkBtn">
-      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      Bulk
-    </button>
-  </section>
+    <section class="toolbar">
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="search" placeholder="Cari pengeluaran..." autocomplete="off">
+      </div>
+      <button class="btn" id="bulkBtn">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Bulk
+      </button>
+    </section>
+  </div>
 
   <section class="history" id="history" hidden>
     <h3>6 Bulan Terakhir</h3>
@@ -586,7 +618,7 @@
     return rounded.toLocaleString('id-ID', {maximumFractionDigits: 2});
   }
 
-  /* ===== LIVE FORMAT: hapus titik otomatis saat digit dihapus ===== */
+  /* ===== LIVE FORMAT ===== */
   function formatKLive(raw){
     if(raw === '' || raw === null || raw === undefined) return '';
     let s = String(raw).replace(/\s/g,'');
@@ -1179,10 +1211,6 @@
     render();
     showToast('Snapshot dipulihkan. Tap Sinkron ke Cloud untuk sebarkan.');
   }
-
-  /* ============================================================
-     FIREBASE SYNC
-     ============================================================ */
 
   function httpRequest(method, url, body){
     return new Promise(function(resolve, reject){
@@ -1985,4 +2013,4 @@
 })();
 </script>
 </body>
-  </html>
+</html>
