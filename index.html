@@ -106,26 +106,26 @@
 
   /* ===== STICKY BAR: stat inline + toolbar ===== */
   .sticky-bar{
-    position:sticky;
-    top:calc(8px + env(safe-area-inset-top));
-    z-index:50;
-    display:flex;
-    flex-direction:column;
-    gap:8px;
-    padding:10px 10px;
-    border-radius:14px;
-    background:var(--bg-base);
-    background:color-mix(in srgb,var(--bg-base) 85%,transparent);
-    -webkit-backdrop-filter:blur(12px);
-    backdrop-filter:blur(12px);
-    box-shadow:0 4px 16px rgba(15,23,42,.08);
-    transition:background .3s ease;
-  }
-
+  position:sticky;
+  top:0;
+  z-index:50;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  margin:0 -16px;
+  border-radius:0;
+  border-bottom:1px solid var(--border);
+  background:var(--bg-base);
+  background:color-mix(in srgb,var(--bg-base) 88%,transparent);
+  -webkit-backdrop-filter:blur(12px);
+  backdrop-filter:blur(12px);
+  box-shadow:0 4px 16px rgba(15,23,42,.08);
+  transition:background .3s ease;
+}
   /* PATCH: saat keyboard buka, sticky berhenti menempel supaya tidak bergeser/loncat */
   body.kb-open .sticky-bar{
     position:static !important;
-    margin:0 !important;
     -webkit-backdrop-filter:none !important;
     backdrop-filter:none !important;
     background:var(--card) !important;
