@@ -119,13 +119,16 @@
   backdrop-filter:blur(12px);
   box-shadow:0 4px 16px rgba(15,23,42,.08);
   transition:background .3s ease, border-radius .15s ease, margin .15s ease, padding .15s ease;
-}
-/* Full-bleed HANYA saat menempel */
+}/* Full-bleed HANYA saat menempel — sudut bawah melengkung */
 .sticky-bar.is-stuck{
   margin:0 -16px;
-  border-radius:0;
-  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
-  border-bottom:1px solid var(--border);
+  border-radius:0 0 18px 18px;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 12px;
+  border-bottom:0;
+  box-shadow:0 8px 24px rgba(15,23,42,.14);
+}
+body[data-theme="dark"] .sticky-bar.is-stuck{
+  box-shadow:0 8px 24px rgba(0,0,0,.5);
 }
   /* PATCH: saat keyboard buka, sticky berhenti menempel supaya tidak bergeser/loncat */
   body.kb-open .sticky-bar{
