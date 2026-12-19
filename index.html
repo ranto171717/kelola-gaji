@@ -119,7 +119,15 @@
   backdrop-filter:blur(12px);
   box-shadow:0 4px 16px rgba(15,23,42,.08);
   transition:background .3s ease, border-radius .15s ease, margin .15s ease, padding .15s ease;
-}/* Full-bleed HANYA saat menempel — sudut bawah melengkung */
+  transition:
+  margin .3s cubic-bezier(.4,0,.2,1),
+  border-radius .3s cubic-bezier(.4,0,.2,1),
+  padding .3s cubic-bezier(.4,0,.2,1),
+  box-shadow .3s cubic-bezier(.4,0,.2,1),
+  background .3s ease;
+  will-change:margin, border-radius, padding, box-shadow;
+}
+  /* Full-bleed HANYA saat menempel — sudut bawah melengkung */
 .sticky-bar.is-stuck{
   margin:0 -16px;
   border-radius:0 0 18px 18px;
@@ -130,6 +138,9 @@
 body[data-theme="dark"] .sticky-bar.is-stuck{
   box-shadow:0 8px 24px rgba(0,0,0,.5);
 }
+  @media (prefers-reduced-motion: reduce){
+  .sticky-bar{ transition: none; }
+  }
   /* PATCH: saat keyboard buka, sticky berhenti menempel supaya tidak bergeser/loncat */
   body.kb-open .sticky-bar{
     position:static !important;
@@ -2086,7 +2097,12 @@ function updateStickyStuck(){
     return;
   }
   const top = sb.getBoundingClientRect().top;
-  sb.classList.toggle('is-stuck', top <= 0.5);
+  const isStuck = sb.classList.contains('is-stuck');
+  if(!isStuck && top <= 0.5){
+    sb.classList.add('is-stuck');
+  } else if(isStuck && top >= 3){
+    sb.classList.remove('is-stuck');
+  }
 }
 window.addEventListener('scroll', updateStickyStuck, { passive: true });
 window.addEventListener('resize', updateStickyStuck, { passive: true });
