@@ -104,7 +104,6 @@
   .donut-label b{display:block;font-size:1rem;font-weight:800;color:var(--text)}
   .donut-label span{font-size:.56rem;color:var(--text-4);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 
-  /* ===== STICKY BAR: stat inline + toolbar ===== */
   .sticky-bar{
   position:sticky;
   top:0;
@@ -112,16 +111,21 @@
   display:flex;
   flex-direction:column;
   gap:8px;
-  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
-  margin:0 -16px;
-  border-radius:0;
-  border-bottom:1px solid var(--border);
+  padding:10px;
+  border-radius:14px;
   background:var(--bg-base);
-  background:color-mix(in srgb,var(--bg-base) 88%,transparent);
+  background:color-mix(in srgb,var(--bg-base) 85%,transparent);
   -webkit-backdrop-filter:blur(12px);
   backdrop-filter:blur(12px);
   box-shadow:0 4px 16px rgba(15,23,42,.08);
-  transition:background .3s ease;
+  transition:background .3s ease, border-radius .15s ease, margin .15s ease, padding .15s ease;
+}
+/* Full-bleed HANYA saat menempel */
+.sticky-bar.is-stuck{
+  margin:0 -16px;
+  border-radius:0;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  border-bottom:1px solid var(--border);
 }
   /* PATCH: saat keyboard buka, sticky berhenti menempel supaya tidak bergeser/loncat */
   body.kb-open .sticky-bar{
@@ -134,7 +138,6 @@
   body.kb-open .sticky-bar .stats-inline{
     display:none;
   }
-
   /* Stat inline */
   .stats-inline{
     display:flex;
@@ -2070,6 +2073,24 @@
       }
     }, 150);
   });
+
+  /* ===== Full-bleed hanya saat sticky menempel ===== */
+function updateStickyStuck(){
+  const sb = document.querySelector('.sticky-bar');
+  if(!sb) return;
+  if(document.body.classList.contains('kb-open')){
+    sb.classList.remove('is-stuck');
+    return;
+  }
+  const top = sb.getBoundingClientRect().top;
+  sb.classList.toggle('is-stuck', top <= 0.5);
+}
+window.addEventListener('scroll', updateStickyStuck, { passive: true });
+window.addEventListener('resize', updateStickyStuck, { passive: true });
+if(window.visualViewport){
+  window.visualViewport.addEventListener('resize', updateStickyStuck, { passive: true });
+}
+updateStickyStuck();
 
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const onThemeChange = function(){ if(getStoredTheme() === 'auto') applyTheme(); };
